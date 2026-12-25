@@ -77,10 +77,15 @@ struct Rules {
     bool   stacker     = true;   // Bet Stacker fee + bonus (false = the same table without it)
     double feeRate     = 0.10;   // of the main bet, never returned
     std::array<double, 4> bonusValues{0.25, 0.50, 0.75, 1.00};
+    std::array<double, 4> bonusOdds{0.25, 0.25, 0.25, 0.25};
+    // Tilt the odds so the bonus averages m (0.625 = the rule sheet's equal odds).
+    void setMeanBonus(double m) {
+        for (int i = 0; i < 4; ++i) bonusOdds[i] = 0.25 + (m - 0.625) / 0.3125 * (bonusValues[i] - 0.625);
+    }
 
     int cards() const { return decks * 52; }
     double meanBonusValue() const {
-        double s = 0; for (double v : bonusValues) s += v; return s / bonusValues.size();
+        double s = 0; for (int i = 0; i < 4; ++i) s += bonusValues[i] * bonusOdds[i]; return s;
     }
     // Fraction of the main bet the casino adds on average. The bonus rank is uniform over
     // 13 ranks, and exactly one rank equals any given card, so E[matches] = 2/13 for EVERY

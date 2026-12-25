@@ -85,6 +85,10 @@ struct RoundResult {
     double base = 0;           // sum over spots of units * plain blackjack result
     double net = 0;            // hero profit, everything included
     double metric = 0;
+    // Expected profit at the moment of betting, from the solver, for the exact cards left and the
+    // strategy in use. Same mean as `net` without the luck of the draw.
+    bool estimated = false;
+    double expected = 0;
     double seconds = 0;
     int cards = 0;
 };
@@ -103,6 +107,7 @@ public:
     // Plays one round (or one idle wait). heroFree=false forces the hero to sit out.
     RoundResult step(bool heroFree = true);
     double now() const { return now_; }
+    int estimateEvery = 1;     // score every k-th bet with the solver (0 = never)
     HumanStats humans;
 private:
     struct Spot {
@@ -137,7 +142,7 @@ private:
     bool needShuffle_ = true, heroIn_ = false, playedThisShoe_ = false;
     int dBust_ = 0, dStand_ = 0, tLoss_ = 0, tWin_ = 0, hLoss_ = 0, hWin_ = 0, noBonus_ = 0;
     double lowShare_ = 5.0 / 13;
-    int lowCards_ = 0, cardsThisRound_ = 0;
+    int lowCards_ = 0, cardsThisRound_ = 0, betNo_ = 0;
 };
 
 }  // namespace bj

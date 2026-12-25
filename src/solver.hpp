@@ -47,10 +47,15 @@ class FastSolver {
 public:
     // unseen: every card the player has not seen, including the dealer's hole card but
     // excluding the upcard. For an ace up the hole card is known not to be a ten (peek).
-    static void solveUp(const Comp& unseen, int up, UpSolution& out);
-    // EV of one plain blackjack round from this shoe with optimal play. insEv (optional) gets
-    // the EV of taking insurance only when it is favourable, per unit of main bet.
-    static double roundEv(const Comp& unseen, double* insEv = nullptr);
+    static void solveUp(const Comp& unseen, int up, UpSolution& out, const PlayTable* tbl = nullptr);
+    // EV of one plain blackjack round from this shoe, playing by `tbl` (null = optimally).
+    // insEv (optional) gets the EV of taking insurance only when it is favourable, per unit of
+    // main bet.
+    static double roundEv(const Comp& unseen, double* insEv = nullptr, const PlayTable* tbl = nullptr);
+    // Exact minus fast EV. The fast solver does not remove the player's own cards, which costs
+    // 0.054% on a full shoe and grows as 1/cards left (0.107% with half the shoe gone). The same
+    // correction fits at every count (see the tests). Added wherever fast EVs serve as estimates.
+    static double bias(double cardsLeft);
     static PlayTable table(const Comp& unseen);   // optimal table for this composition
 };
 

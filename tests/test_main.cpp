@@ -85,6 +85,15 @@ static void solver() {
         NEAR(u.d.bust, e.bust, 0.002);
         for (int i = 0; i < 5; ++i) NEAR(u.d.p[i], e.p[i], 0.002);
     }
+    // The fast solver's correction holds at every depth and count.
+    static const std::string hiloName = "hilo";
+    const CountSystem& hl = CountSystem::get(hiloName);
+    const IndexStrategy ix(hl);
+    for (double tc : {-2.0, 0.0, 3.0, 5.0}) for (double decks : {8.0, 5.0, 4.0}) {
+        const Comp q = IndexStrategy::compositionAt(hl, tc, decks);
+        const PlayTable& pt = ix.at(tc);
+        NEAR(FastSolver::roundEv(q, nullptr, &pt) + FastSolver::bias(total(q)), ExactSolver(q).evaluate(pt), 0.00004);
+    }
     // The shipped basic strategy is the best total-dependent table.
     ExactSolver ex(fullShoe(8));
     const PlayTable best = ex.optimizeTable(FastSolver::table(fullShoe(8)));
@@ -98,11 +107,15 @@ static void bonusIsUncountable() {
     const Rules r;
     NEAR(r.meanBoost(), 0.625 * 2 / 13, 1e-12);
     NEAR(r.gameEv(0), -0.1 + 0.625 * 2 / 13, 1e-12);
+    Rules t; t.setMeanBonus(0.65);
+    NEAR(t.meanBoost(), 0.1, 1e-12);                 // at a 65% average the bonus pays for the fee
+    NEAR(t.bonusOdds[0] + t.bonusOdds[1] + t.bonusOdds[2] + t.bonusOdds[3], 1, 1e-12);
 }
 
 static RunConfig base(int64_t rounds) {
     RunConfig c;
     c.rounds = rounds;
+    c.estimateEvery = 0;
     c.policy = [] { return std::make_unique<TriggerPolicy>([](const TableView&) { return true; }); };
     return c;
 }
@@ -117,15 +130,32 @@ static void monteCarloMatchesExact() {
     const RunResult r = run(c);
     const double plain = r.base / r.wager;       // plain blackjack result (stake-weighted by 1)
     std::printf("  plain hand: MC %.5f%%  exact %.5f%%\n", 100 * plain, 100 * e);
-    std::printf("  full game:  MC %.5f%% (se %.5f%%)  exact %.5f%%\n", 100 * r.edge(), 100 * r.edgeSe, 100 * c.rules.gameEv(e));
+    std::printf("  full game:  MC %.5f%% (se %.5f%%)  exact %.5f%%\n", 100 * r.dealtEdge(), 100 * r.dealtSe, 100 * c.rules.gameEv(e));
     NEAR(plain, e, 4 * 1.15 / std::sqrt(3e8));
-    NEAR(r.edge(), c.rules.gameEv(e), 4 * r.edgeSe);
+    NEAR(r.dealtEdge(), c.rules.gameEv(e), 4 * r.dealtSe);
     NEAR(r.fee / r.wager, 0.1, 1e-9);
     NEAR(r.boost / r.wager, 0.625 * 2 / 13, 1e-4);
     // Same thing with the hero as the last of 7 players.
     c.people = PopulationParams::preset("fixed6"); c.seat.seat = 6; c.rounds = 100'000'000;
     const RunResult f = run(c);
-    NEAR(f.edge(), c.rules.gameEv(e), 4 * f.edgeSe);
+    NEAR(f.dealtEdge(), c.rules.gameEv(e), 4 * f.dealtSe);
+}
+
+static void estimateMatchesDealtCards() {
+    // The solver's estimate at the moment of betting must agree with what the cards then pay,
+    // for a counter who only bets in rich shoes and plays by index.
+    CountPolicyParams p;
+    p.system = CountSystem::get("hilo");
+    p.steps = {{2, 1, 1}};
+    RunConfig c = base(400'000'000);
+    c.play.mode = PlayConfig::Index; c.play.system = &CountSystem::get("hilo");
+    c.play.index = std::make_shared<IndexStrategy>(*c.play.system);
+    c.play.insurance = PlayConfig::ByCount; c.play.insuranceTc = c.play.index->insuranceTc();
+    c.policy = [p] { return std::make_unique<CountPolicy>(p); };
+    c.estimateEvery = 20;
+    const RunResult r = run(c);
+    std::printf("  counter:    dealt %+.4f%% (se %.4f%%)  solver %+.4f%% (se %.4f%%)\n", 100 * r.dealtEdge(), 100 * r.dealtSe, 100 * r.edge(), 100 * r.edgeSe);
+    NEAR(r.dealtEdge(), r.edge(), 4 * r.dealtSe);
 }
 
 static void runnerIsReproducible() {
@@ -156,11 +186,12 @@ static void seatRules() {
 }
 
 int main(int argc, char** argv) {
-    const std::string part = argc > 1 ? argv[1] : "all";     // unit | mc | all
-    if (part != "mc") {
+    const std::string part = argc > 1 ? argv[1] : "all";     // unit | mc | counter | all
+    if (part == "unit" || part == "all") {
         rulesSheet(); hands(); shoe(); solver(); bonusIsUncountable(); runnerIsReproducible(); seatRules();
     }
-    if (part != "unit") monteCarloMatchesExact();
+    if (part == "mc" || part == "all") monteCarloMatchesExact();
+    if (part == "counter" || part == "all") estimateMatchesDealtCards();
     std::printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

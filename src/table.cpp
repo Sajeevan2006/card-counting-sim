@@ -195,11 +195,24 @@ RoundResult Table::step(bool heroFree) {
     sitOut_ = heroSpots ? 0 : sitOut_ + 1;
     cardsThisRound_ = lowCards_ = 0;
 
+    // --- expected value of this bet (the insurance part is added when the offer comes)
+    R.estimated = heroSpots && estimateEvery > 0 && ++betNo_ % estimateEvery == 0;
+    if (R.estimated) {
+        Comp c = fullShoe(rules_.decks);
+        for (int v = 0; v < 10; ++v) c[v] -= seen_[v];
+        const PlayTable* t = play_.mode == PlayConfig::Perfect ? nullptr
+                           : play_.mode == PlayConfig::Index ? &play_.index->at(trueCount()) : &basicStrategy();
+        R.expected = heroSpots * bet.units * rules_.gameEv(FastSolver::roundEv(c, nullptr, t) + FastSolver::bias(total(c)));
+    }
+
     // --- bonus: uniform rank, uniform value, independent of the shoe
     int bonusRank = -1; double bonusValue = 0;
     if (rules_.stacker) {
         bonusRank = int(g_.below(kRanks));
-        bonusValue = rules_.bonusValues[g_.below(uint32_t(rules_.bonusValues.size()))];
+        double u = g_.uniform();
+        size_t i = 0;
+        while (i + 1 < rules_.bonusOdds.size() && u >= rules_.bonusOdds[i]) u -= rules_.bonusOdds[i++];
+        bonusValue = rules_.bonusValues[i];
     }
 
     // --- deal
@@ -234,7 +247,12 @@ RoundResult Table::step(bool heroFree) {
             const double tens = rules_.decks * 16.0 - perceived_[kTen];
             take = 3 * tens > shoe_.size() - seen;
         }
-        if (take) R.insNet = heroSpots * bet.units * 0.5 * (dealerBj ? 2 : -1);
+        if (take) {
+            int seen = 0; for (int x : seen_) seen += x;
+            const double pTen = (rules_.decks * 16.0 - seen_[kTen]) / (shoe_.size() - seen);
+            R.insNet = heroSpots * bet.units * 0.5 * (dealerBj ? 2 : -1);
+            R.expected += heroSpots * bet.units * 0.5 * (3 * pTen - 1);
+        }
     }
     const bool ended = up == kAce && dealerBj;
 

@@ -45,6 +45,8 @@ public:
         if (!s && v.heroIn && m >= p_.exit) s = &p_.steps.front();
         if (!s) { left_ = left_ || v.heroIn; return b; }
         b.spots = s->spots; b.units = s->units;
+        // About 2.7 cards per spot: if this round should pass the cut card, nothing is left to save.
+        if (p_.fillWhenLast && v.cardsSeen + 2.7 * (v.others + b.spots + 1) >= 0.5 * v.cardsTotal) b.spots = 7;
         return b;
     }
 };
@@ -60,10 +62,8 @@ public:
         for (int i = 0; i < 10; ++i) c[i] -= v.seen[i];
         double ins = 0;
         const double e = FastSolver::roundEv(c, &ins);
-        // The fast solver ignores the player's own cards leaving the shoe, which reads
-        // about 0.05% low on a full shoe (see `bjsim solve`).
         BetDecision b;
-        b.metric = r_.gameEv(e + 0.0005, ins);
+        b.metric = r_.gameEv(e + FastSolver::bias(total(c)), ins);
         for (const auto& x : steps_) if (b.metric >= x.from) { b.spots = x.spots; b.units = x.units; }
         return b;
     }

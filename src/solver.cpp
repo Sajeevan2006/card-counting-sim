@@ -30,7 +30,7 @@ inline void axpy(Out& o, double w, const Out& x) { for (int i = 0; i < 6; ++i) o
 inline Out leaf(int t) { Out o{}; o.p[t > 21 ? 5 : t - 17] = 1; return o; }
 }  // namespace
 
-void FastSolver::solveUp(const Comp& unseen, int up, UpSolution& out) {
+void FastSolver::solveUp(const Comp& unseen, int up, UpSolution& out, const PlayTable* tbl) {
     const double N = total(unseen);
     double p[10];
     for (int v = 0; v < 10; ++v) p[v] = unseen[v] / N;
@@ -95,10 +95,17 @@ void FastSolver::solveUp(const Comp& unseen, int up, UpSolution& out) {
         for (int v = 0; v < 10; ++v) e += w[v] * (t + v + 1 <= 21 ? vs[t + v + 1] : vh[t + v - 9]);
         return e;
     };
-    for (int t = 16; t >= 11; --t) { out.hitHard[t] = hitH(t); vh[t] = std::max(st[t], out.hitHard[t]); }
+    auto setH = [&](int t) {
+        const double x = out.hitHard[t] = hitH(t);
+        vh[t] = tbl && t >= 4 ? (tbl->hitHard[t][up] ? x : st[t]) : std::max(st[t], x);
+    };
+    for (int t = 16; t >= 11; --t) setH(t);
     vs[21] = st[21];
-    for (int t = 20; t >= 12; --t) { out.hitSoft[t] = hitS(t); vs[t] = std::max(st[t], out.hitSoft[t]); }
-    for (int t = 10; t >= 2; --t) { out.hitHard[t] = hitH(t); vh[t] = std::max(st[t], out.hitHard[t]); }
+    for (int t = 20; t >= 12; --t) {
+        const double x = out.hitSoft[t] = hitS(t);
+        vs[t] = tbl ? (tbl->hitSoft[t][up] ? x : st[t]) : std::max(st[t], x);
+    }
+    for (int t = 10; t >= 2; --t) setH(t);
 
     for (int t = 4; t <= 20; ++t) {
         double e = w[0] * st[t + 11 <= 21 ? t + 11 : t + 1];
@@ -118,7 +125,7 @@ void FastSolver::solveUp(const Comp& unseen, int up, UpSolution& out) {
     out.split[0] = 2 * e;
 }
 
-double FastSolver::roundEv(const Comp& unseen, double* insEv) {
+double FastSolver::roundEv(const Comp& unseen, double* insEv, const PlayTable* tbl) {
     const double N0 = total(unseen);
     double ev = 0, ins = 0;
     UpSolution s;
@@ -128,7 +135,7 @@ double FastSolver::roundEv(const Comp& unseen, double* insEv) {
         Comp c = unseen;
         c[up] -= 1;
         const double N = N0 - 1, pT = c[kTen] / N;
-        solveUp(c, up, s);
+        solveUp(c, up, s, tbl);
         const double dbj = up == kAce ? pT : up == kTen ? c[0] / N : 0;
         double e = 0;
         for (int a = 0; a < 10; ++a) for (int b = a; b < 10; ++b) {
@@ -138,9 +145,15 @@ double FastSolver::roundEv(const Comp& unseen, double* insEv) {
             Hand h; h.add(a); h.add(b);
             const int t = h.total();
             const bool so = h.soft();
-            double v = s.bestHS(h);
-            v = std::max(v, so ? s.dblSoft[t] : s.dblHard[t]);
-            if (a == b) v = std::max(v, s.split[a]);
+            double v;
+            if (tbl) {
+                const Act x = tbl->decide(h, up, true, true);
+                v = x == Act::Split ? s.split[a] : x == Act::Double ? (so ? s.dblSoft[t] : s.dblHard[t])
+                  : x == Act::Hit ? (so ? s.hitSoft[t] : s.hitHard[t]) : s.stand[t];
+            } else {
+                v = std::max(s.bestHS(h), so ? s.dblSoft[t] : s.dblHard[t]);
+                if (a == b) v = std::max(v, s.split[a]);
+            }
             e += q * (up == kAce ? -dbj + (1 - dbj) * v : v);
         }
         ev += pu * e;
@@ -148,6 +161,14 @@ double FastSolver::roundEv(const Comp& unseen, double* insEv) {
     }
     if (insEv) *insEv = ins;
     return ev;
+}
+
+double FastSolver::bias(double cardsLeft) {
+    static const double b = [] {
+        const Comp c = fullShoe(8);
+        return (ExactSolver(c).evaluate(basicStrategy()) - roundEv(c, nullptr, &basicStrategy())) * total(c);
+    }();
+    return b / cardsLeft;
 }
 
 PlayTable FastSolver::table(const Comp& unseen) {

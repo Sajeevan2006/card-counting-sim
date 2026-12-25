@@ -15,12 +15,14 @@ build/tests: tests/test_main.cpp $(OBJ)
 build:
 	mkdir -p build
 
-# `make -j2 test` runs the unit tests and the Monte Carlo cross-check side by side.
-test: test-unit test-mc
+# `make -j3 test` runs the unit tests and the two Monte Carlo cross-checks side by side.
+test: test-unit test-mc test-counter
 test-unit: build/tests
 	./build/tests unit
 test-mc: build/tests
 	./build/tests mc
+test-counter: build/tests
+	./build/tests counter
 clean:
 	rm -rf build
-.PHONY: all test test-unit test-mc clean
+.PHONY: all test test-unit test-mc test-counter clean

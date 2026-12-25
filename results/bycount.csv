@@ -1,0 +1,3 @@
+study,label,x,rounds,rounds_per_hour,played_share,spots_per_round,no_seat_share,wager_per_hour,edge,edge_se,dealt_edge,dealt_se,ev_hour,sd_hour,n0_hours,kelly_per_hour_10k,bankroll_5pct_ror,seed
+bycount,"every round, basic",0,300000000,50.289201,1,1,0,50.289201,-0.011756166,2.5550473e-06,-0.011891196,7.64527e-05,-0.5912082,9.089614,,0,,1001
+bycount,"every round, index",0,300000000,50.287068,1,1,0,50.287068,-0.011422126,2.3827199e-06,-0.011429204,6.5916218e-05,-0.57438523,9.1029064,,0,,1002
